@@ -1,0 +1,420 @@
+/* 기본 글꼴·입력·공통 상태 */
+:root {
+  font:
+    13px 'Malgun Gothic',
+    sans-serif;
+  color: #253d4a;
+  background: #edf2f3;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid #cfdbdf;
+  border-radius: 4px;
+  background: white;
+  cursor: pointer;
+}
+
+button:hover,
+button.active,
+button.selected,
+button[aria-pressed="true"] {
+  background: #e6f0ed;
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+input,
+select {
+  min-width: 0;
+  padding: 7px;
+  border: 1px solid #cfdbdf;
+  border-radius: 4px;
+  background: white;
+}
+
+input:focus,
+select:focus,
+button:focus-visible {
+  outline: 2px solid #277b71;
+  outline-offset: 1px;
+}
+
+input[type='checkbox'] {
+  accent-color: #287b70;
+}
+
+h2,
+h3,
+p {
+  margin: 0 0 12px;
+}
+
+h2 {
+  font-size: 15px;
+}
+h3 {
+  font-size: 13px;
+}
+p {
+  line-height: 1.7;
+}
+
+.primary {
+  background: #216e64;
+  color: white;
+}
+
+.primary:hover {
+  background: #18574f;
+}
+.wide {
+  width: 100%;
+}
+.danger {
+  color: #a34b40;
+}
+.muted,
+.fine-print,
+.eyebrow {
+  color: #617982;
+}
+.fine-print,
+.eyebrow {
+  font-size: 11px;
+}
+.text-button {
+  border: 0;
+}
+
+
+.app {
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+header, .header-actions, .actions, .workspace-toolbar, .panel-tabs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+header, .workspace-toolbar, .status-bar, .issues {
+  padding: 10px 16px;
+  background: white;
+  border-bottom: 1px solid #d8e2e5;
+}
+.wordmark {
+  font-size: 21px;
+  color: #216e64;
+}
+header input {
+  width: min(38vw, 260px);
+}
+.header-actions {
+  margin-left: auto;
+}
+main {
+  display: grid;
+  grid-template-columns: 285px minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
+}
+.left-panel {
+  overflow: auto;
+  background: white;
+  border-right: 1px solid #d8e2e5;
+}
+section, .panel-tabs {
+  padding: 14px;
+}
+.panel-tabs {
+  gap: 3px;
+  border-bottom: 1px solid #d8e2e5;
+}
+.panel-tabs button {
+  flex: 1;
+  padding: 7px 4px;
+  white-space: nowrap;
+}
+section h3 {
+  margin-top: 20px;
+}
+.actions, section .wide {
+  margin-bottom: 8px;
+}
+.workspace {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+.plan-wrap, .three-host {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+.plan-wrap > svg, .three-host canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+.plan-wrap svg {
+  user-select: none;
+}
+.canvas-hint, .three-label {
+  position: absolute;
+  left: 12px;
+  padding: 6px 10px;
+  background: #fffffff0;
+  border-radius: 4px;
+  pointer-events: none;
+}
+.canvas-hint {
+  top: 12px;
+}
+.three-label {
+  bottom: 12px;
+}
+.three-label span {
+  margin-left: 8px;
+}
+.status-bar {
+  color: #475f66;
+}
+.issues {
+  max-height: 24vh;
+  overflow: auto;
+  color: #943a27;
+}
+summary {
+  cursor: pointer;
+}
+.catalog, .field-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.field {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+.search-targets i {
+  width: 9px;
+  height: 9px;
+}
+.candidate-heading, .comparison-header, .comparison-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+@media (max-width: 680px) {
+  main {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(150px, 36%) minmax(0, 1fr);
+  }
+  .left-panel {
+    border-bottom: 1px solid #d8e2e5;
+  }
+}
+
+/* 후보 입력과 비교 카드 */
+.search-targets {
+  margin-bottom: 16px;
+}
+.target-row {
+  padding: 8px 0;
+  border-bottom: 1px solid #e0e7e9;
+}
+.target-row > label:first-child {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.rotation-condition {
+  display: grid;
+  grid-template-columns: 65px 1fr;
+  align-items: center;
+  gap: 5px;
+  margin-top: 8px;
+  font-size: 11px;
+}
+.condition-box {
+  padding: 12px 0;
+}
+.zone-card {
+  border: 1px solid #d8e2e5;
+  border-radius: 4px;
+  padding: 7px;
+}
+.zone-card summary {
+  overflow-wrap: anywhere;
+}
+.zone-size {
+  display: block;
+  font-size: 11px;
+  color: #617982;
+}
+.comparison-sort {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0;
+}
+.search-message {
+  margin: 12px 0;
+  padding: 10px;
+  background: #eef4f3;
+}
+.candidate-card {
+  border: 1px solid #d2dfdc;
+  border-radius: 4px;
+  padding: 10px;
+  margin: 12px 0;
+}
+.candidate-heading {
+  font-size: 12px;
+}
+.candidate-heading span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+}
+.candidate-card > svg {
+  width: 100%;
+  height: 130px;
+  display: block;
+}
+.candidate-card > button {
+  margin-top: 8px;
+}
+.candidate-metrics {
+  display: grid;
+  gap: 5px;
+  margin: 10px 0;
+  font-size: 11px;
+}
+.candidate-metrics span {
+  display: flex;
+  justify-content: space-between;
+}
+
+/* 원본·후보 비교 대화상자 */
+.comparison-dialog {
+  width: min(1000px, calc(100vw - 40px));
+  max-height: calc(100dvh - 40px);
+  padding: 24px;
+  border: 1px solid #c5d4d9;
+  border-radius: 6px;
+  color: inherit;
+}
+
+.comparison-dialog::backdrop {
+  background: #173e4b66;
+}
+.comparison-header h2 {
+  margin: 5px 0;
+}
+.comparison-actions {
+  justify-content: flex-end;
+  margin: 16px 0 0;
+}
+.comparison-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+  margin-bottom: 16px;
+}
+.comparison-metrics strong {
+  color: #216e64;
+}
+.comparison-plans {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+.comparison-plans figure {
+  margin: 0;
+  border: 1px solid #d8e2e5;
+  padding: 10px;
+}
+.comparison-plans figcaption {
+  margin-bottom: 8px;
+  font-weight: bold;
+}
+.comparison-plans svg {
+  display: block;
+  width: 100%;
+  height: 260px;
+}
+.comparison-caption {
+  margin: 12px 0;
+  font-size: 11px;
+}
+.comparison-table-wrap {
+  overflow-x: auto;
+}
+.comparison-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  margin-bottom: 12px;
+}
+.comparison-table caption {
+  text-align: left;
+  font-weight: bold;
+  padding: 8px 0;
+}
+.comparison-table th,
+.comparison-table td {
+  border-bottom: 1px solid #d8e2e5;
+  padding: 9px;
+  text-align: left;
+  white-space: nowrap;
+}
+.comparison-table thead {
+  background: #eef4f3;
+}
+.comparison-table .changed-row {
+  background: #f2f8f4;
+}
+.comparison-table small {
+  display: block;
+  color: #617982;
+}
+
+@media (max-width: 700px) {
+  .comparison-plans {
+    grid-template-columns: 1fr;
+  }
+  .comparison-dialog {
+    padding: 14px;
+  }
+}
