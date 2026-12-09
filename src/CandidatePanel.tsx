@@ -7,12 +7,14 @@ import { conditionsOf, conditionErrors, furnitureCorners, allowedRotations } fro
 import type { Project, LayoutConditions, Vec2 } from './domain';
 import type { SearchResult } from './domain/search';
 import ClearZoneOverlay from './ClearZoneOverlay';
+import { OpeningsOverlay } from './OpeningsPanel';
 
 type Props = {
   project: Project;
   criterion: ComparisonCriterion;
   onCriterion: (value: ComparisonCriterion) => void;
   busy: boolean;
+  onCancel: () => void;
   error: string;
   moveIds: string[];
   onTargets: (ids: string[]) => void;
@@ -20,14 +22,13 @@ type Props = {
   drawing: boolean;
   onDrawZone: () => void;
   onSearch: () => void;
-  onCancel: () => void;
   onApply: (candidate: Project) => void;
   result: SearchResult | null;
   expired: boolean;
   bounds: { x: number; y: number; w: number; h: number };
 };
 
-// 이동 가구 선택·배치 조건 편집·후보 결과의 독립 패널
+/** 이동 가구 선택·배치 조건 편집·후보 결과의 독립 패널 */
 export default function CandidatePanel(props: Props) {
   const { project, moveIds, onTargets, onConditions, onSearch, onApply, result, bounds } = props;
   const criterion = props.criterion;
@@ -37,7 +38,7 @@ export default function CandidatePanel(props: Props) {
     rank: number;
   } | null>(null);
   const ranked = useMemo(
-    () => (result ? rankCandidates(project, result.candidates, criterion) : []),
+    () => (result ? rankCandidates(project, result.pool, criterion).slice(0, 3) : []),
     [project, result, criterion],
   );
   const conditions = conditionsOf(project);
@@ -59,30 +60,17 @@ export default function CandidatePanel(props: Props) {
       <div className="eyebrow">LAYOUT SEARCH</div>
       <h2>배치 후보 찾기</h2>
       <p className="muted">
-        옮겨볼 가구를 선택하세요.
+        옮길 가구를 선택하세요.
         <br />
         나머지 가구는 그대로 유지합니다.
       </p>
       {!!blocked.length && <p className="fine-print">앞 여유 부족: {blocked.join(', ')}</p>}
-      <button
-        className="wide"
-        disabled={!project.furniture.length}
-        onClick={() =>
-          onTargets(
-            moveIds.length === project.furniture.length ? [] : project.furniture.map((f) => f.id),
-          )
-        }
-      >
-        {moveIds.length === project.furniture.length ? '전체 선택 해제' : '가구 전체 선택'}
-      </button>
-      <p className="fine-print">
-        이동 대상 {moveIds.length}개 / 전체 {project.furniture.length}개
-      </p>
       <div className="search-targets">
         {project.furniture.map((f) => (
           <div className="target-row" key={f.id}>
             <label className={moveIds.includes(f.id) ? 'checked' : ''}>
               <input
+                data-testid={'target-' + f.kind}
                 type="checkbox"
                 checked={moveIds.includes(f.id)}
                 onChange={(e) =>
@@ -99,7 +87,8 @@ export default function CandidatePanel(props: Props) {
                 허용 회전
                 <select
                   aria-label={f.name + ' 허용 회전'}
-                  value={JSON.stringify(anglesFor(f.id))}
+                  data-testid={'rotation-rule-' + f.kind}
+                  value={JSON.stringify(anglesFor(f.id) ?? [0, 90])}
                   onChange={(e) =>
                     changeConditions((c) => {
                       c.rotations = {
@@ -133,6 +122,7 @@ export default function CandidatePanel(props: Props) {
         <p className="muted">화면에서 대각선 두 점을 클릭해 지정하세요.</p>
         <button
           className={'wide ' + (props.drawing ? 'selected' : '')}
+          data-testid="drawClearZone"
           disabled={conditions.clearZones.length >= 12 && !props.drawing}
           onClick={props.onDrawZone}
         >
@@ -203,6 +193,7 @@ export default function CandidatePanel(props: Props) {
       <label className="comparison-sort">
         탐색 기준
         <select
+          data-testid="candidateCriterion"
           value={criterion}
           onChange={(event) => {
             props.onCriterion(event.target.value as ComparisonCriterion);
@@ -220,26 +211,26 @@ export default function CandidatePanel(props: Props) {
       {props.error && <p role="alert">{props.error}</p>}
       <button
         className="primary wide"
-        disabled={!props.busy && (!moveIds.length || !!errors.length)}
-        onClick={props.busy ? props.onCancel : onSearch}
+        data-testid="searchCandidates"
+        disabled={props.busy || !moveIds.length || !!errors.length}
+        onClick={onSearch}
       >
         <Layers size={17} />
-        {props.busy ? '탐색 중단' : '후보 생성'}
+        {props.busy ? '탐색 중…' : '후보 생성'}
       </button>
+      {props.busy && <button onClick={props.onCancel}>탐색 취소</button>}
       <p className="fine-print">
         0.5m 간격 + 벽·가구·영역 경계 위치
         <br />
         지정한 조건을 만족하는 후보 최대 3개
-        <br />
-        가구가 많으면 탐색 한도 안에서 후보를 찾지 못할 수 있습니다.
       </p>
       {props.expired && (
-        <p className="search-message" role="status">
+        <p className="search-message" role="status" data-testid="candidateExpired">
           배치나 조건이 변경되었습니다. 다시 탐색하세요.
         </p>
       )}
       {result && (
-        <div>
+        <div data-testid="candidateResults">
           <p className="search-message" role="status">
             {result.message}
           </p>
@@ -262,7 +253,8 @@ export default function CandidatePanel(props: Props) {
                   stroke="#435861"
                   strokeWidth=".08"
                 />
-                <ClearZoneOverlay zones={conditionsOf(entry.project).clearZones} />
+                <OpeningsOverlay room={entry.project.room} />
+              <ClearZoneOverlay zones={conditionsOf(entry.project).clearZones} />
                 {entry.project.furniture.map((f) => (
                   <polygon
                     key={f.id}
@@ -273,7 +265,7 @@ export default function CandidatePanel(props: Props) {
                   />
                 ))}
               </svg>
-              <div className="candidate-metrics">
+              <div className="candidate-metrics" data-testid={'candidateMetrics' + i}>
                 <span>
                   이동 <strong>{entry.metrics.totalDistance.toFixed(2)} m</strong>
                 </span>
@@ -289,12 +281,14 @@ export default function CandidatePanel(props: Props) {
               </div>
               <button
                 className="wide compare-button"
+                data-testid={'compareCandidate' + i}
                 onClick={() => setComparison({ result, entry, rank: i + 1 })}
               >
                 원본과 비교
               </button>
               <button
                 className="wide"
+                data-testid={'applyCandidate' + i}
                 onClick={() => onApply(entry.project)}
               >
                 이 배치 적용

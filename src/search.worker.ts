@@ -1,7 +1,7 @@
 import { searchLayouts, type SearchOptions } from './domain/search';
 import type { Project } from './domain/types';
 
-// 화면 스레드와 분리한 후보 탐색
+/** 화면 스레드와 분리한 후보 탐색 */
 self.onmessage = (
   event: MessageEvent<{ project: Project; ids: string[]; options: SearchOptions }>,
 ) => {

@@ -7,8 +7,11 @@ import {
   validatePolygon,
 } from './geometry';
 import { allowedRotations, conditionErrors, conditionsOf, zoneFootprint } from './conditions';
+import { doorSpaces } from './openings';
 import { positionAxes } from './positions';
 import { layoutsSimilar, rankCandidates } from './comparison';
+
+/** 탐색 과정의 실제 집계값과 제한 종료 정보 */
 
 export type SearchResult = {
   candidates: Project[];
@@ -16,7 +19,7 @@ export type SearchResult = {
   attempts: number;
   elapsedMs: number;
   status: 'found' | 'exhausted' | 'limit' | 'invalid';
-  reason: 'exhausted' | 'limit' | 'invalid';
+  reason: 'enough' | 'exhausted' | 'limit' | 'invalid';
   message: string;
 };
 
@@ -27,17 +30,17 @@ export type SearchOptions = {
 };
 const MAX_RESULTS = 3;
 const MAX_POOL = 24;
-const MAX_ATTEMPTS = 600000;
-const MAX_MS = 2000;
+const MAX_ATTEMPTS = 12000;
+const MAX_MS = 120;
 
-// 위치 전처리 → 최소 후보 수 우선 선택(MRV) → 전방 검사 기반 백트래킹
+/** 위치 전처리 → 최소 후보 수 우선 선택(MRV) → 전방 검사 기반 백트래킹 */
+
 export function searchLayouts(
   project: Project,
   movableIds: string[],
   options: SearchOptions = {},
 ): SearchResult {
   const criterion = options.criterion ?? 'access';
-  const ids = [...new Set(movableIds)];
   const started = performance.now();
   const candidates: Project[] = [];
   let attempts = 0;
@@ -46,11 +49,10 @@ export function searchLayouts(
     value === undefined || !Number.isFinite(value)
       ? maximum
       : Math.max(0, Math.min(maximum, value));
-  // 이동 가구 수에 비례한 탐색 예산, 전체 연산의 상한 유지
-  const scale = Math.max(1, ids.length - 1);
-  const maxAttempts = Math.floor(cap(options.maxAttempts ?? 12000 * scale, MAX_ATTEMPTS));
-  const maxMs = cap(options.maxMs ?? 120 * scale, MAX_MS);
+  const maxAttempts = Math.floor(cap(options.maxAttempts, MAX_ATTEMPTS));
+  const maxMs = cap(options.maxMs, MAX_MS);
 
+  /** 검사 횟수·경과 시간의 탐색 상한 */
   function stop(): boolean {
     if (attempts >= maxAttempts || performance.now() - started >= maxMs) {
       limited = true;
@@ -79,12 +81,13 @@ export function searchLayouts(
     };
   }
 
-  // 입력과 고정 가구 조건의 사전 검사
-  if (
-    ids.length < 1 ||
-    ids.some((id) => !project.furniture.some((f) => f.id === id))
-  ) {
-    return finish('invalid', '프로젝트에서 이동할 가구를 하나 이상 선택하세요.');
+  /** 입력과 고정 가구 조건의 사전 검사 */
+  const ids = [...new Set(movableIds)];
+  if (!ids.length) {
+    return finish('invalid', '옮길 가구를 선택하세요.');
+  }
+  if (ids.some((id) => !project.furniture.some((f) => f.id === id))) {
+    return finish('invalid', '선택한 가구가 현재 도면에 없습니다.');
   }
   if (
     validatePolygon(project.room.points).length ||
@@ -115,7 +118,7 @@ export function searchLayouts(
   }
   const moving = ids.map((id) => project.furniture.find((f) => f.id === id)!);
   const fixed = project.furniture.filter((f) => !ids.includes(f.id));
-  const obstacles = conditionsOf(project).clearZones.map(zoneFootprint);
+  const obstacles = [...conditionsOf(project).clearZones.map(zoneFootprint),...doorSpaces(project.room)];
   if (validatePlacement({ ...project, furniture: fixed }).length) {
     return finish(
       'invalid',
@@ -129,7 +132,7 @@ export function searchLayouts(
     );
   }
 
-  // 가구별 허용 위치 목록의 사전 계산과 정적 충돌 제거
+  /** 가구별 허용 위치 목록의 사전 계산과 정적 충돌 제거 */
   type Domain = { item: Furniture; choices: Furniture[] };
   const domains: Domain[] = [];
   const staticObstacles = [...fixed, ...obstacles];
@@ -163,14 +166,14 @@ export function searchLayouts(
     domains.push({ item, choices });
   }
 
-  // 가능한 위치가 적은 가구 우선, 동률일 때 큰 가구 우선
+  /** 가능한 위치가 적은 가구 우선, 동률일 때 큰 가구 우선 */
   domains.sort(
     (a, b) =>
       a.choices.length - b.choices.length ||
       b.item.width * b.item.depth - a.item.width * a.item.depth,
   );
   const placed: Furniture[] = [];
-  // 남은 가구의 후보가 사라지는 조합을 제외하는 전방 검사
+  /** 남은 가구의 후보가 사라지는 조합을 제외하는 전방 검사 */
   function visit(remaining: Domain[]): void {
     if (stop()) {
       return;
@@ -187,7 +190,7 @@ export function searchLayouts(
           ...(placed.find((p) => p.id === f.id) ?? f),
         }));
         candidates.push(next);
-        // 비교 기준에 따른 상위 24개 후보 유지
+        // 24개 수집 후 종료 대신 선택 기준에 따른 상위 후보 유지
         if (candidates.length > MAX_POOL) {
           const best = rankCandidates(project, candidates, criterion).slice(0, MAX_POOL);
           candidates.splice(0, candidates.length, ...best.map((entry) => entry.project));
@@ -236,7 +239,7 @@ export function searchLayouts(
   return finish(
     reason,
     candidates.length
-      ? `${candidates.length}개 보관 후보 중 선택 기준의 상위 ${Math.min(MAX_RESULTS, candidates.length)}개를 표시합니다.${limited ? ' 탐색 한도에 도달했습니다.' : ''}`
+      ? `${candidates.length}개 보관 후보 중 선택 기준의 상위 3개를 표시합니다.${limited ? ' 탐색 한도에 도달했습니다.' : ''}`
       : '현재 조건·위치·탐색 한도에서 후보를 찾지 못했습니다. 실제 배치 불가능을 뜻하지 않습니다.',
   );
 }

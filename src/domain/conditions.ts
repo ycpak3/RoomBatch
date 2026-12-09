@@ -1,12 +1,16 @@
+/** 비움 영역과 회전 조건을 읽고 현재 배치를 검사한다. */
+import { doorSpaces, openingError } from './openings';
 import type { ClearZone, Furniture, Issue, LayoutConditions, Project } from './types';
 import { furnitureInsideRoom, furnitureOverlap, validatePlacement } from './geometry';
 
-// 조건 미지정 프로젝트의 기본 설정
+/** 조건 미지정 프로젝트의 기본 설정 */
+
 export function conditionsOf(project: Project): LayoutConditions {
   return project.conditions ?? { clearZones: [], rotations: {} };
 }
 
-// SAT·경계 검사 재사용을 위한 비움 영역의 사각형 표현
+/** SAT·경계 검사 재사용을 위한 비움 영역의 사각형 표현 */
+
 export function zoneFootprint(zone: ClearZone): Furniture {
   return {
     id: zone.id,
@@ -22,10 +26,13 @@ export function zoneFootprint(zone: ClearZone): Furniture {
   };
 }
 
-// 영역 크기·방 내부 여부와 회전 조건의 유효성 검사
+/** 영역 크기·방 내부 여부와 회전 조건의 유효성 검사 */
+
 export function conditionErrors(project: Project): string[] {
   const { clearZones, rotations } = conditionsOf(project);
   const errors: string[] = [];
+  const issue = openingError(project.room);
+  if (issue) errors.push(issue);
   if (clearZones.length > 12) {
     errors.push('비움 영역은 최대 12개까지 지정할 수 있습니다.');
   }
@@ -62,9 +69,19 @@ export function conditionErrors(project: Project): string[] {
   return errors;
 }
 
-// 편집 화면과 후보 적용에서 공유하는 배치·비움 영역 검사
+/** 편집 화면과 후보 적용에서 공유하는 배치·비움 영역 검사 */
+
 export function validateLayout(project: Project): Issue[] {
   const issues = validatePlacement(project);
+  for (const space of doorSpaces(project.room)) {
+    for (const f of project.furniture.filter((f) => furnitureOverlap(f, space))) {
+      issues.push({
+        kind: 'clearance',
+        ids: [f.id],
+        message: f.name + '이(가) 출입문 앞 80cm 공간을 막고 있습니다.',
+      });
+    }
+  }
   for (const zone of conditionsOf(project).clearZones) {
     for (const furniture of project.furniture) {
       if (furnitureOverlap(furniture, zoneFootprint(zone))) {
@@ -79,7 +96,8 @@ export function validateLayout(project: Project): Issue[] {
   return issues;
 }
 
-// 회전 조건 미지정 시 0°·90° 기본 탐색
+/** 회전 조건 미지정 시 0°·90° 기본 탐색 */
+
 export function allowedRotations(project: Project, id: string): number[] {
   const rotations = conditionsOf(project).rotations;
   return [...new Set(Object.hasOwn(rotations, id) ? rotations[id] : [0, 90])];

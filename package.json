@@ -1,13 +1,16 @@
 {
-  "name": "roombatch",
+  "name": "roombatch-last",
   "private": true,
   "version": "0.7.0",
   "type": "module",
   "scripts": {
-    "dev": "vite --configLoader runner",
-    "build": "tsc --noEmit && vite build --configLoader runner",
-    "preview": "vite preview --configLoader runner --host 127.0.0.1 --port 5198",
-    "typecheck": "tsc --noEmit"
+    "dev": "vite --configLoader runner --host 127.0.0.1 --port 5211",
+    "build": "tsc -b && vite build --configLoader runner",
+    "preview": "vite preview --configLoader runner --host 127.0.0.1 --port 5211",
+    "typecheck": "tsc --noEmit",
+    "start": "node server/index.mjs",
+    "server": "node server/index.mjs",
+    "test": "node tests/manual.mjs"
   },
   "dependencies": {
     "lucide-react": "^0.468.0",
@@ -21,7 +24,8 @@
     "@types/three": "^0.180.0",
     "@vitejs/plugin-react": "^4.7.0",
     "typescript": "~5.9.2",
-    "vite": "^6.4.0"
+    "vite": "^6.4.0",
+    "esbuild": "0.25.12"
   },
   "engines": {
     "node": ">=22.12.0"

@@ -4,6 +4,7 @@ import type { Project } from './domain';
 import { conditionsOf, furnitureCorners } from './domain';
 import type { RankedCandidate } from './domain/comparison';
 import ClearZoneOverlay from './ClearZoneOverlay';
+import { OpeningsOverlay } from './OpeningsPanel';
 import { frontArea, frontAvailability } from './domain/comparison';
 
 type Props = {
@@ -14,7 +15,7 @@ type Props = {
   onApply: () => void;
 };
 
-// 원본·후보 평면도, 위치 변경과 수치 차이를 함께 표시하는 비교 대화상자
+/** 원본·후보 평면도, 위치 변경과 수치 차이를 함께 표시하는 비교 대화상자 */
 export default function LayoutComparison({ base, candidate, rank, onClose, onApply }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -109,6 +110,7 @@ export default function LayoutComparison({ base, candidate, rank, onClose, onApp
                   stroke="#758878"
                 />
               ))}
+              <OpeningsOverlay room={project.room} />
               <ClearZoneOverlay zones={conditionsOf(project).clearZones} />
               {index === 1 &&
                 candidate.metrics.changes
@@ -206,7 +208,7 @@ export default function LayoutComparison({ base, candidate, rank, onClose, onApp
       </p>
       <div className="comparison-actions">
         <button onClick={onClose}>돌아가기</button>
-        <button className="primary" onClick={onApply}>
+        <button className="primary" data-testid="applyComparedCandidate" onClick={onApply}>
           이 배치 적용
         </button>
       </div>

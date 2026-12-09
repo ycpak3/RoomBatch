@@ -3,7 +3,7 @@ import type { Project } from './domain/types';
 import type { SearchResult } from './domain/search';
 import type { ComparisonCriterion } from './domain/comparison';
 
-// 워커 수명·취소·문서 버전별 탐색 결과 관리
+/** 워커 수명·취소·문서 버전별 탐색 결과 관리 */
 export function useLayoutSearch(project: Project, criterion: ComparisonCriterion) {
   const worker = useRef<Worker | null>(null);
   const [search, setSearch] = useState<{
@@ -55,6 +55,7 @@ export function useLayoutSearch(project: Project, criterion: ComparisonCriterion
     run,
     clear: () => {
       cancel();
+      setError('');
       setSearch(null);
     },
   };

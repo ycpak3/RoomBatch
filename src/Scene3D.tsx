@@ -1,9 +1,58 @@
-// 공통 프로젝트 데이터의 3D 렌더링과 가구 선택
+/** 공통 프로젝트 데이터의 3D 렌더링과 가구 선택 */
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { Project } from './domain';
+import { openingFrame } from './domain/openings';
 import { conditionsOf } from './domain';
+
+// 원본 모델은 한 번만 읽고, 각 가구의 표시용 자원은 따로 복제해 해제할 수 있게 한다.
+const assets = new Map<string, Promise<THREE.Group>>();
+function loadAsset(id: string) {
+  let promise = assets.get(id);
+  if (!promise) {
+    promise = new GLTFLoader().loadAsync('/models/' + id + '.glb').then((g) => g.scene);
+    assets.set(id, promise);
+    promise.catch(() => assets.delete(id));
+  }
+  return promise;
+}
+
+// 복제한 메시를 실제 치수에 맞추고 개별 문서의 그래픽 자원으로 관리한다.
+function sizedCopy(
+  original: THREE.Group,
+  w: number,
+  h: number,
+  d: number,
+  id?: string,
+  warning = false,
+) {
+  const mesh = original.clone(true);
+  mesh.traverse((node) => {
+    if (!(node instanceof THREE.Mesh)) return;
+    node.geometry = node.geometry.clone();
+    const copy = (material: THREE.Material) => {
+      const m = material.clone();
+      if (warning && m instanceof THREE.MeshStandardMaterial)
+        m.color.lerp(new THREE.Color('#d45b49'), 0.5);
+      return m;
+    };
+    node.material = Array.isArray(node.material)
+      ? node.material.map(copy)
+      : copy(node.material);
+    if (id) node.userData.furnitureId = id;
+    node.castShadow = true;
+    node.receiveShadow = true;
+  });
+  const bounds = new THREE.Box3().setFromObject(mesh),
+    size = bounds.getSize(new THREE.Vector3());
+  const center = bounds.getCenter(new THREE.Vector3());
+  const scale = new THREE.Vector3(w / size.x, h / size.y, d / size.z);
+  mesh.scale.multiply(scale);
+  mesh.position.sub(new THREE.Vector3(center.x, bounds.min.y, center.z).multiply(scale));
+  return mesh;
+}
 
 export default function Scene3D({
   project,
@@ -16,8 +65,8 @@ export default function Scene3D({
   issues: Set<string>;
   onSelect: (id: string | null) => void;
 }) {
+  const [error, setError] = useState(false);
   const host = useRef<HTMLDivElement>(null);
-  const [unavailable, setUnavailable] = useState(false);
   const roomSignature = useRef('');
   const state = useRef<{
     scene: THREE.Scene;
@@ -39,9 +88,9 @@ export default function Scene3D({
     scene.background = new THREE.Color('#eef2f3');
     let renderer: THREE.WebGLRenderer;
     try {
-      renderer = new THREE.WebGLRenderer({ antialias: true });
+      renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
     } catch {
-      setUnavailable(true);
+      setError(true);
       return;
     }
     renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -186,27 +235,52 @@ export default function Scene3D({
       parent.add(mesh);
       return mesh;
     };
+    // 입구와 창문 자리를 빼고 벽 구간을 만든 뒤 그 자리에 구조물 모델을 넣는다.
     pts.forEach((a, i) => {
-      const b = pts[(i + 1) % pts.length];
-      const length = Math.hypot(b.x - a.x, b.y - a.y);
-      const wall = box(
-        length,
-        project.room.wallHeight,
-        project.room.wallThickness,
-        (a.x + b.x) / 2,
-        project.room.wallHeight / 2,
-        (a.y + b.y) / 2,
-        0xe3e7e6,
-      );
-      wall.rotation.y = -Math.atan2(b.y - a.y, b.x - a.x);
-      wall.material.dispose();
-      wall.material = new THREE.MeshStandardMaterial({
-        color: 0xe3e7e6,
-        transparent: true,
-        opacity: 0.32,
-        depthWrite: false,
-        side: THREE.DoubleSide,
-      });
+      const b = pts[(i + 1) % pts.length],
+        length = Math.hypot(b.x - a.x, b.y - a.y);
+      const angle = -Math.atan2(b.y - a.y, b.x - a.x);
+      function wallPart(start: number, end: number) {
+        if (end - start < 0.001) return;
+        const t = (start + end) / (2 * length);
+        const wall = box(
+          end - start,
+          project.room.wallHeight,
+          project.room.wallThickness,
+          a.x + (b.x - a.x) * t,
+          project.room.wallHeight / 2,
+          a.y + (b.y - a.y) * t,
+          0xe3e7e6,
+        );
+        wall.rotation.y = angle;
+        wall.material.transparent = true;
+        wall.material.opacity = 0.32;
+        wall.material.depthWrite = false;
+      }
+      let cursor = 0;
+      const openings = (project.room.openings ?? [])
+        .filter((o) => o.wall === i)
+        .sort((u, v) => u.at - v.at);
+      for (const o of openings) {
+        wallPart(cursor, length * o.at - o.width / 2);
+        cursor = length * o.at + o.width / 2;
+        const frame = openingFrame(project.room, o);
+        const group = new THREE.Group();
+        group.position.set(frame.x, 0, frame.y);
+        group.rotation.y = angle;
+        s.content.add(group);
+        void loadAsset(o.kind === 'door' ? 'doorwayOpen' : 'wallWindowSlide')
+          .then((original) => {
+            if (group.parent !== s.content || state.current !== s) return;
+            group.add(
+              sizedCopy(original, o.width, project.room.wallHeight, project.room.wallThickness),
+            );
+          })
+          .catch(() => {
+            /* 벽에 낸 개구부와 2D 표시는 리소스가 없어도 유지한다. */
+          });
+      }
+      wallPart(cursor, length);
     });
 
     // 바닥 위 비움 영역의 반투명 표시
@@ -225,18 +299,168 @@ export default function Scene3D({
       mesh.castShadow = false;
     });
 
-    // 실제 치수 상자와 전면 방향 표시
+    // 가구 종류별 기본 입체 도형 조합
     project.furniture.forEach((f) => {
       const group = new THREE.Group();
       group.position.set(f.x, 0, f.y);
       group.rotation.y = (-f.rotation * Math.PI) / 180;
       s.content.add(group);
       const color = issues.has(f.id) ? '#d58b7e' : f.color;
-      box(f.width, f.height, f.depth, 0, f.height / 2, 0, color, group);
-      box(f.width * 0.6, 0.02, 0.02, 0, f.height, f.depth / 2 - 0.01, '#164f4a', group);
+      if (f.asset) {
+        const placeholder = box(f.width, f.height, f.depth, 0, f.height / 2, 0, color, group);
+        void loadAsset(f.asset)
+          .then((original) => {
+            if (group.parent !== s.content || state.current !== s) return;
+            const mesh = sizedCopy(
+              original,
+              f.width,
+              f.height,
+              f.depth,
+              f.id,
+              issues.has(f.id),
+            );
+            group.remove(placeholder);
+            placeholder.geometry.dispose();
+            placeholder.material.dispose();
+            group.add(mesh);
+          })
+          .catch(() => {
+            /* 모델 파일을 읽지 못하면 치수가 같은 기본 상자를 유지한다. */
+          });
+      } else if (f.kind === 'bed') {
+        box(f.width, f.height * 0.3, f.depth, 0, f.height * 0.15, 0, color, group);
+        box(
+          f.width * 0.94,
+          f.height * 0.35,
+          f.depth * 0.92,
+          0,
+          f.height * 0.475,
+          0,
+          '#f7f3e8',
+          group,
+        );
+        box(
+          f.width * 0.82,
+          f.height * 0.12,
+          f.depth * 0.2,
+          0,
+          f.height * 0.71,
+          -f.depth * 0.3,
+          '#e1d1b7',
+          group,
+        );
+        const thick = Math.min(0.1, f.depth * 0.1);
+        box(
+          f.width,
+          f.height,
+          thick,
+          0,
+          f.height / 2,
+          -f.depth / 2 + thick / 2,
+          '#9e8f7b',
+          group,
+        );
+      } else if (f.kind === 'desk' || f.kind === 'table') {
+        box(f.width, 0.08, f.depth, 0, f.height - 0.04, 0, color, group);
+        [-1, 1].forEach((x) =>
+          [-1, 1].forEach((z) =>
+            box(
+              0.07,
+              f.height,
+              0.07,
+              x * (f.width / 2 - 0.07),
+              f.height / 2,
+              z * (f.depth / 2 - 0.07),
+              '#455760',
+              group,
+            ),
+          ),
+        );
+      } else if (f.kind === 'sofa') {
+        const arm = Math.min(0.15, f.width * 0.2);
+        const back = Math.min(0.15, f.depth * 0.2);
+        box(f.width, f.height * 0.45, f.depth, 0, f.height * 0.225, 0, color, group);
+        box(f.width, f.height, back, 0, f.height / 2, -f.depth / 2 + back / 2, color, group);
+        [-1, 1].forEach((x) =>
+          box(
+            arm,
+            f.height * 0.75,
+            f.depth,
+            x * (f.width / 2 - arm / 2),
+            f.height * 0.375,
+            0,
+            color,
+            group,
+          ),
+        );
+      } else if (f.kind === 'shelf') {
+        const thickness = Math.min(0.035, f.width * 0.08, f.height * 0.08, f.depth * 0.08);
+        box(
+          thickness,
+          f.height,
+          f.depth,
+          -f.width / 2 + thickness / 2,
+          f.height / 2,
+          0,
+          color,
+          group,
+        );
+        box(
+          thickness,
+          f.height,
+          f.depth,
+          f.width / 2 - thickness / 2,
+          f.height / 2,
+          0,
+          color,
+          group,
+        );
+        box(
+          f.width,
+          f.height,
+          thickness,
+          0,
+          f.height / 2,
+          -f.depth / 2 + thickness / 2,
+          color,
+          group,
+        );
+        for (let i = 0; i <= 4; i++) {
+          box(
+            f.width,
+            thickness,
+            f.depth,
+            0,
+            thickness / 2 + ((f.height - thickness) * i) / 4,
+            0,
+            color,
+            group,
+          );
+        }
+      } else if (f.kind === 'custom') {
+        box(f.width, f.height, f.depth, 0, f.height / 2, 0, color, group);
+      } else {
+        box(f.width, f.height, f.depth, 0, f.height / 2, 0, color, group);
+        [-1, 1].forEach((x) =>
+          box(
+            Math.min(0.02, f.width * 0.1),
+            f.height * 0.1,
+            Math.min(0.025, f.depth * 0.1),
+            x * f.width * 0.07,
+            f.height * 0.5,
+            f.depth / 2 - Math.min(0.025, f.depth * 0.1) / 2,
+            '#354c55',
+            group,
+          ),
+        );
+      }
       group.traverse((o) => {
         o.userData.furnitureId = f.id;
       });
+      if (selected === f.id) {
+        const outline = new THREE.BoxHelper(group, 0x16786f);
+        s.content.add(outline);
+      }
     });
 
     // 방 윤곽 변경 시 공간 크기에 맞춘 카메라 조정
@@ -255,31 +479,24 @@ export default function Scene3D({
         Math.min(1, s.camera.aspect);
       s.controls.target.set(cx, 0.3, cz);
       s.camera.position.copy(
-        new THREE.Vector3(1, 1.2, 1.1).normalize().multiplyScalar(distance).add(s.controls.target),
+        new THREE.Vector3(1, 1.2, 1.1)
+          .normalize()
+          .multiplyScalar(distance)
+          .add(s.controls.target),
       );
       s.controls.maxDistance = Math.max(45, distance * 4);
       s.camera.far = Math.max(300, distance * 6);
       s.camera.updateProjectionMatrix();
       s.controls.update();
     }
-  }, [project, issues]);
-
-  // 객체 선택 시 전체 메시 재생성 없이 테두리만 갱신
-  useEffect(() => {
-    const s = state.current;
-    const object = s?.content.children.find((item) => item.userData.furnitureId === selected);
-    if (!s || !object) return;
-    const outline = new THREE.BoxHelper(object, 0x16786f);
-    s.scene.add(outline);
-    return () => {
-      s.scene.remove(outline);
-      outline.geometry.dispose();
-      outline.material.dispose();
-    };
   }, [project, selected, issues]);
   return (
-    <div className="three-host" ref={host}>
-      {unavailable && <p role="status">3D 보기를 열 수 없습니다. 평면도에서 편집을 계속할 수 있습니다.</p>}
+    <div className="three-host" ref={host} data-testid="scene3d">
+      {error && (
+        <p role="alert">
+          이 브라우저에서 WebGL을 시작할 수 없습니다. 2D 보기에서 계속 편집할 수 있습니다.
+        </p>
+      )}
       <div className="canvas-hint">드래그 회전 · 휠 확대 · 오른쪽 버튼 이동</div>
       <div className="three-label">
         3D 공간 미리보기 <span>벽은 내부가 보이도록 반투명 표시</span>

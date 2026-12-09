@@ -1,11 +1,12 @@
+/** 평면도 위에 가구를 두지 않을 영역을 표시한다. */
 import type { ClearZone } from './domain';
 
-// 평면 편집 화면과 후보 썸네일에서 공유하는 비움 영역 표시
+/** 평면 편집 화면과 후보 썸네일에서 공유하는 비움 영역 표시 */
 export default function ClearZoneOverlay({ zones }: { zones: ClearZone[] }) {
   return (
     <g pointerEvents="none">
       {zones.map((zone) => (
-        <g key={zone.id}>
+        <g key={zone.id} data-testid="clear-zone-overlay">
           <rect
             x={zone.x}
             y={zone.y}

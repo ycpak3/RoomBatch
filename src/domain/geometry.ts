@@ -1,4 +1,4 @@
-// 2D 공간 좌표와 충돌 판정의 공통 기하 함수
+/** 2D 공간 좌표와 충돌 판정의 공통 기하 함수 */
 import type { Furniture, Issue, Project, Vec2 } from './types';
 
 const EPS = 1e-8;
@@ -7,7 +7,8 @@ const sub = (a: Vec2, b: Vec2): Vec2 => ({ x: a.x - b.x, y: a.y - b.y });
 const dot = (a: Vec2, b: Vec2): number => a.x * b.x + a.y * b.y;
 const distanceSquared = (a: Vec2, b: Vec2): number => (a.x - b.x) ** 2 + (a.y - b.y) ** 2;
 
-// 신발끈 공식 기반 부호 있는 다각형 면적 계산
+/** 신발끈 공식 기반 부호 있는 다각형 면적 계산 */
+
 export function signedPolygonArea(points: Vec2[]): number {
   let area = 0;
   for (let i = 0; i < points.length; i++) {
@@ -16,12 +17,14 @@ export function signedPolygonArea(points: Vec2[]): number {
   return area / 2;
 }
 
-// 다각형의 절대 면적 계산
+/** 다각형의 절대 면적 계산 */
+
 export function polygonArea(points: Vec2[]): number {
   return Math.abs(signedPolygonArea(points));
 }
 
-// 오차 허용 범위를 적용한 선분 위 점 판정
+/** 오차 허용 범위를 적용한 선분 위 점 판정 */
+
 function onSegment(p: Vec2, a: Vec2, b: Vec2): boolean {
   const ab = sub(b, a);
   const ap = sub(p, a);
@@ -32,7 +35,8 @@ function onSegment(p: Vec2, a: Vec2, b: Vec2): boolean {
   );
 }
 
-// 벽 접촉을 허용하는 경계 포함 광선 교차법 기반 내부 판정
+/** 벽 접촉을 허용하는 경계 포함 광선 교차법 기반 내부 판정 */
+
 export function pointInPolygon(p: Vec2, points: Vec2[]): boolean {
   if (points.length < 3) {
     return false;
@@ -51,7 +55,8 @@ export function pointInPolygon(p: Vec2, points: Vec2[]): boolean {
   return inside;
 }
 
-// 선분 교차·끝점 접촉·동일 선상 겹침 판정
+/** 선분 교차·끝점 접촉·동일 선상 겹침 판정 */
+
 function segmentsMeet(a: Vec2, b: Vec2, c: Vec2, d: Vec2): boolean {
   const ab = sub(b, a);
   const cd = sub(d, c);
@@ -69,7 +74,8 @@ function segmentsMeet(a: Vec2, b: Vec2, c: Vec2, d: Vec2): boolean {
   );
 }
 
-// 방 윤곽의 개수·좌표·면적·자기 교차 검사
+/** 방 윤곽의 개수·좌표·면적·자기 교차 검사 */
+
 export function validatePolygon(points: Vec2[]): string[] {
   if (points.length < 3) {
     return ['모서리를 세 개 이상 지정해 주세요.'];
@@ -131,7 +137,8 @@ export function validatePolygon(points: Vec2[]): string[] {
   return errors;
 }
 
-// 중심 좌표·치수·회전 행렬에 따른 가구 꼭짓점 계산
+/** 중심 좌표·치수·회전 행렬에 따른 가구 꼭짓점 계산 */
+
 export function furnitureCorners(f: Furniture): Vec2[] {
   const a = (f.rotation * Math.PI) / 180;
   const c = Math.cos(a);
@@ -147,7 +154,8 @@ export function furnitureCorners(f: Furniture): Vec2[] {
   }));
 }
 
-// 가구 변과 벽의 교점 위치 계산 및 일직선 끝점 포함
+/** 가구 변과 벽의 교점 위치 계산 및 일직선 끝점 포함 */
+
 function intersectionParameters(a: Vec2, b: Vec2, c: Vec2, d: Vec2): number[] {
   const r = sub(b, a);
   const s = sub(d, c);
@@ -167,10 +175,13 @@ function intersectionParameters(a: Vec2, b: Vec2, c: Vec2, d: Vec2): number[] {
   if (length < EPS) {
     return [];
   }
-  return [dot(sub(c, a), r) / length, dot(sub(d, a), r) / length].filter((t) => t >= 0 && t <= 1);
+  return [dot(sub(c, a), r) / length, dot(sub(d, a), r) / length].filter(
+    (t) => t >= 0 && t <= 1,
+  );
 }
 
-// 회전 가구 전체의 다각형 방 포함 여부 검사
+/** 회전 가구 전체의 다각형 방 포함 여부 검사 */
+
 export function furnitureInsideRoom(f: Furniture, points: Vec2[]): boolean {
   const corners = furnitureCorners(f);
   if (!corners.every((p) => pointInPolygon(p, points))) {
@@ -178,6 +189,7 @@ export function furnitureInsideRoom(f: Furniture, points: Vec2[]): boolean {
   }
 
   // 오목한 방에서 꼭짓점 검사만으로 놓치는 돌출 구간의 추가 검사
+
   // 가구 변을 벽 교점으로 분할한 뒤 각 구간의 중점 확인
   for (let i = 0; i < 4; i++) {
     const a = corners[i];
@@ -199,7 +211,8 @@ export function furnitureInsideRoom(f: Furniture, points: Vec2[]): boolean {
   return true;
 }
 
-// 분리축 정리(SAT) 기반 회전 사각형 겹침 검사와 단순 접촉 허용
+/** 분리축 정리(SAT) 기반 회전 사각형 겹침 검사와 단순 접촉 허용 */
+
 export function furnitureOverlap(a: Furniture, b: Furniture): boolean {
   const aa = furnitureCorners(a);
   const bb = furnitureCorners(b);
@@ -218,7 +231,8 @@ export function furnitureOverlap(a: Furniture, b: Furniture): boolean {
   return true;
 }
 
-// 가구별 방 경계 및 모든 가구 쌍의 겹침 검사
+/** 가구별 방 경계 및 모든 가구 쌍의 겹침 검사 */
+
 export function validatePlacement(project: Project): Issue[] {
   const issues: Issue[] = [];
   for (let i = 0; i < project.furniture.length; i++) {

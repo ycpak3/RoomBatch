@@ -27,7 +27,7 @@ export type RankedCandidate = {
   sourceIndex: number;
 };
 
-// 가구의 로컬 +Y 방향에 놓인 너비 × 60cm 비교용 사용 영역
+/** 가구의 로컬 +Y 방향에 놓인 너비 × 60cm 비교용 사용 영역 */
 export function frontArea(item: Furniture): Furniture {
   const angle = (item.rotation * Math.PI) / 180;
   const offset = item.depth / 2 + 0.3;
@@ -39,7 +39,7 @@ export function frontArea(item: Furniture): Furniture {
   };
 }
 
-// 방 안에 있고 다른 가구와 겹치지 않는 전면 영역 여부
+/** 방 안에 있고 다른 가구와 겹치지 않는 전면 영역 여부 */
 export function frontAvailability(project: Project): boolean[] {
   return project.furniture.map((item) => {
     const area = frontArea(item);
@@ -50,13 +50,15 @@ export function frontAvailability(project: Project): boolean[] {
   });
 }
 
-// 0° 경계를 고려한 두 방향 사이의 최소 회전각
+/** 0° 경계를 고려한 두 방향 사이의 최소 회전각 */
+
 export function rotationDifference(a: number, b: number): number {
   const delta = (((a - b) % 360) + 360) % 360;
   return Math.min(delta, 360 - delta);
 }
 
-// 원본 대비 가구 중심의 직선 이동량과 방향 변경 집계
+/** 원본 대비 가구 중심의 직선 이동량과 방향 변경 집계 */
+
 export function evaluateLayout(base: Project, candidate: Project): LayoutMetrics {
   const originals = new Map(base.furniture.map((item) => [item.id, item]));
   if (
@@ -91,7 +93,8 @@ export function evaluateLayout(base: Project, candidate: Project): LayoutMetrics
   };
 }
 
-// 비교 기준에 따른 사전식 정렬과 동률 시 원래 수집 순서 유지
+/** 비교 기준에 따른 사전식 정렬과 동률 시 원래 수집 순서 유지 */
+
 export function rankCandidates(
   base: Project,
   candidates: Project[],
@@ -119,7 +122,8 @@ export function rankCandidates(
   });
 }
 
-// 가구 크기에 비례한 위치 간격과 실제 방향 차이를 이용한 유사 배치 판정
+/** 가구 크기에 비례한 위치 간격과 실제 방향 차이를 이용한 유사 배치 판정 */
+
 export function layoutsSimilar(
   a: Furniture[],
   b: Furniture[],
